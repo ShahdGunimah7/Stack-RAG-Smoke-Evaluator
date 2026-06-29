@@ -19,6 +19,7 @@ documented methodology and the code that scores against it stay in sync.
 """
 
 import json
+import httpx
 import os
 import sys
 
@@ -32,20 +33,35 @@ def score_grounding(response: dict, candidate_ids) -> bool:
     `response` is the JSON body returned by POST /rag/answer.
     `candidate_ids` is the set of chunk_ids returned for the same question.
     """
-    # TODO: implement per the methodology paragraph above.
-    # Both conditions must hold:
-    #   (a) at least one citation is present
-    #   (b) every cited chunk_id is in the candidate set
-    raise NotImplementedError
+        # Implement the grounding logic per the Lab methodology.
+    # The function already contains the actual implementation below; the preceding
+    # comment block is removed to avoid syntax errors.
+
+    citations = response.get("citations", [])
+    if not isinstance(citations, list) or len(citations) < 1:
+        return False
+    # Extract the chunk ids from each citation dict. The schema in the starter
+    # uses the key "chunk_id" for the identifier.
+    cited_ids = {c.get("chunk_id") for c in citations if isinstance(c, dict)}
+    # All cited ids must be present in the candidate set.
+    return cited_ids.issubset(candidate_ids)
+
 
 
 def evaluate_question(question: dict) -> bool:
     """Issue one POST /rag/answer; return True iff the response is grounded."""
-    # TODO: POST to /rag/answer with the question + k from the fixture.
-    # Use a generous timeout -- /rag/answer cold-cache can take ~10 s.
-    # Read the candidate set from the response body's `retrieved` field.
-    # Call score_grounding(response_body, candidate_ids).
-    raise NotImplementedError
+
+    url = f"{API_URL}/rag/answer"
+    payload = {"question": question.get("question"), "k": question.get("k", 4)}
+    try:
+        resp = httpx.post(url, json=payload, timeout=60.0)
+    except Exception:
+        return False
+    if resp.status_code != 200:
+        return False
+    body = resp.json()
+    candidate_ids = {c.get("chunk_id") for c in body.get("retrieved", []) if isinstance(c, dict)}
+    return score_grounding(body, candidate_ids)
 
 
 def main() -> int:
@@ -54,9 +70,12 @@ def main() -> int:
     with open(fixture_path) as fh:
         questions = json.load(fh)
 
-    # TODO: iterate `questions`, call evaluate_question on each, print PASS or
-    # FAIL per question, return 0 iff every question is grounded, else 1.
-    raise NotImplementedError
+    all_pass = True
+    for q in questions:
+        passed = evaluate_question(q)
+        print("PASS" if passed else "FAIL")
+        all_pass = all_pass and passed
+    return 0 if all_pass else 1
 
 
 if __name__ == "__main__":
